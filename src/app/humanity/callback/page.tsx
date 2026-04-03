@@ -15,6 +15,7 @@ function CallbackHandler() {
   const { isAuthenticated, isLoading, user, accessToken, verify } = useHumanity();
   const [status, setStatus] = useState<"idle" | "verifying" | "synced" | "error">("idle");
   const [error, setError] = useState("");
+  const [syncResult, setSyncResult] = useState<{ onChainVerified?: boolean; message?: string } | null>(null);
   const startedRef = useRef(false);
 
   useEffect(() => {
@@ -24,29 +25,42 @@ function CallbackHandler() {
     async function checkHumanity() {
       setStatus("verifying");
       try {
-        // Verify the "is_human" preset via Humanity Protocol API
-        // This checks if the user has completed real proof-of-humanity verification
-        const result = await verify("is_human");
-        console.log("[Humanity Callback] Verification result:", JSON.stringify(result));
-
-        if (!result.verified) {
+        // Step 1: Check palmVerified from SDK user profile
+        console.log("[Humanity Callback] User profile:", JSON.stringify(user));
+        if (!user?.palmVerified) {
           setError(
-            "Your Humanity account has not completed proof-of-humanity verification. " +
-            "Please complete the verification process on the Humanity Protocol app first."
+            "Your Humanity account has not completed palm verification. " +
+            "Please complete the palm scan in the Humanity Protocol app first, " +
+            "then try again."
           );
           setStatus("error");
           return;
         }
 
-        // Only sync if actually verified as human
+        // Step 2: Verify "is_human" preset via Humanity API
+        const result = await verify("is_human");
+        console.log("[Humanity Callback] Verification result:", JSON.stringify(result));
+
+        if (!result.verified) {
+          setError(
+            "Humanity API could not confirm your proof-of-humanity. " +
+            "Please ensure you have completed verification on the Humanity Protocol app."
+          );
+          setStatus("error");
+          return;
+        }
+
+        // Step 3: Send to backend for on-chain verification + DB update
         const res = await fetch("/api/humanity/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             humanityResult: {
               accessToken,
-              userId: user?.id,
-              verified: true,
+              userId: user.id,
+              palmVerified: user.palmVerified,
+              humanityUuid: user.humanityUuid,
+              email: user.email,
               verifyResult: result,
             },
           }),
@@ -57,15 +71,19 @@ function CallbackHandler() {
           setError(data.error);
           setStatus("error");
         } else {
+          setSyncResult(data);
           setStatus("synced");
-          window.location.href = `/profile/${data.userId}?humanity_verified=true`;
+          // Short delay to show on-chain result before redirect
+          setTimeout(() => {
+            window.location.href = `/profile/${data.userId}?humanity_verified=true&onchain=${data.onChainVerified}`;
+          }, 2000);
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : JSON.stringify(err);
         console.error("[Humanity Callback] Verification error:", msg, err);
         setError(
           "Failed to verify humanity status: " + msg +
-          ". Please make sure you have completed the proof-of-humanity process on the Humanity Protocol app."
+          ". Please complete palm verification on the Humanity Protocol app first."
         );
         setStatus("error");
       }
@@ -100,8 +118,19 @@ function CallbackHandler() {
   if (status === "synced") {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
-        <div className="text-green-600 font-medium">
-          Verified! Redirecting to your profile...
+        <div className="text-center">
+          <div className="text-green-600 font-medium text-lg">
+            Humanity Verified!
+          </div>
+          {syncResult?.onChainVerified ? (
+            <p className="mt-2 text-sm text-green-500">
+              On-chain PoH attestation confirmed on Humanity L1
+            </p>
+          ) : (
+            <p className="mt-2 text-sm text-zinc-500">
+              {syncResult?.message || "Redirecting to your profile..."}
+            </p>
+          )}
         </div>
       </div>
     );

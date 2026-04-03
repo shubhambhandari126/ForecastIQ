@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import { verifyHumanity } from "@/lib/humanity";
+import { verifyOnChain } from "@/lib/humanity-onchain";
 
 export async function POST(request: Request) {
   const user = await getSession();
@@ -10,18 +10,22 @@ export async function POST(request: Request) {
 
   const { walletAddress } = await request.json();
 
-  if (!walletAddress) {
+  if (!walletAddress || !/^0x[a-fA-F0-9]{40}$/.test(walletAddress)) {
     return Response.json(
-      { error: "Wallet address is required" },
+      { error: "Valid Ethereum wallet address is required" },
       { status: 400 }
     );
   }
 
-  const result = await verifyHumanity(walletAddress);
+  const result = await verifyOnChain(walletAddress);
 
-  if (!result.isHuman) {
+  if (!result.verified) {
     return Response.json(
-      { error: result.error || "Humanity verification failed" },
+      {
+        error:
+          "No valid on-chain PoH attestation found for this wallet. " +
+          "Please complete palm verification on the Humanity Protocol app first.",
+      },
       { status: 400 }
     );
   }
@@ -30,13 +34,18 @@ export async function POST(request: Request) {
     where: { id: user.id },
     data: {
       humanityVerified: true,
-      humanityVcHash: result.userId || walletAddress,
+      humanityWallet: walletAddress,
+      humanityAttestId: result.attestationUID,
+      humanityExpiresAt: result.expiresAt,
     },
   });
 
   return Response.json({
     success: true,
     verified: true,
-    message: "Humanity verification successful! You can now participate in settlement voting.",
+    walletAddress,
+    attestationUID: result.attestationUID,
+    expiresAt: result.expiresAt?.toISOString(),
+    message: "On-chain PoH verification successful!",
   });
 }

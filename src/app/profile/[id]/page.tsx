@@ -10,6 +10,9 @@ interface UserProfile {
   username: string;
   displayName: string | null;
   humanityVerified: boolean;
+  humanityWallet: string | null;
+  humanityAttestId: string | null;
+  humanityExpiresAt: string | null;
   oracleScore: number;
   totalPredictions: number;
   settledCount: number;
@@ -116,6 +119,43 @@ export default function ProfilePage() {
           <div className="text-sm text-zinc-500">Humanity Verified</div>
         </div>
       </div>
+
+      {/* On-chain PoH Details */}
+      {profile.humanityVerified && profile.humanityWallet && (
+        <div className="mb-8 rounded-xl border border-green-200 bg-green-50 p-5 dark:border-green-800 dark:bg-green-900/20">
+          <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-green-700 dark:text-green-400">
+            On-Chain Proof of Humanity
+          </h3>
+          <div className="space-y-2 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-zinc-600 dark:text-zinc-400">Wallet</span>
+              <span className="font-mono text-xs text-zinc-900 dark:text-white">
+                {profile.humanityWallet.slice(0, 6)}...{profile.humanityWallet.slice(-4)}
+              </span>
+            </div>
+            {profile.humanityAttestId && (
+              <div className="flex items-center justify-between">
+                <span className="text-zinc-600 dark:text-zinc-400">Attestation ID</span>
+                <span className="font-mono text-xs text-zinc-900 dark:text-white">
+                  {profile.humanityAttestId.slice(0, 10)}...{profile.humanityAttestId.slice(-6)}
+                </span>
+              </div>
+            )}
+            {profile.humanityExpiresAt && (
+              <div className="flex items-center justify-between">
+                <span className="text-zinc-600 dark:text-zinc-400">Expires</span>
+                <span className="text-zinc-900 dark:text-white">
+                  {new Date(profile.humanityExpiresAt).toLocaleDateString("en-US")}
+                </span>
+              </div>
+            )}
+            <div className="flex items-center justify-between">
+              <span className="text-zinc-600 dark:text-zinc-400">Chain</span>
+              <span className="text-zinc-900 dark:text-white">Humanity L1 (6985385)</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Humanity Verification via SDK */}
       {isOwnProfile && !profile.humanityVerified && (
