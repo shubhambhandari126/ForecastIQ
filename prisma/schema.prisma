@@ -1,0 +1,108 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id               String   @id @default(cuid())
+  email            String   @unique
+  username         String   @unique
+  passwordHash     String
+  displayName      String?
+  humanityVerified Boolean  @default(false)
+  humanityVcHash   String?
+  oracleScore      Float    @default(0)
+  totalPredictions Int      @default(0)
+  settledCount     Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  predictions     Prediction[]
+  forecasts       Forecast[]
+  tempChecks      TempCheck[]
+  tempCheckVotes  TempCheckVote[]
+  settlementVotes SettlementVote[]
+}
+
+model Prediction {
+  id               String    @id @default(cuid())
+  title            String
+  description      String?
+  category         String    @default("general")
+  authorId         String
+  author           User      @relation(fields: [authorId], references: [id])
+  authorConfidence Float
+  resolutionDate   DateTime
+  status           String    @default("open")
+  settlementMethod String    @default("community")
+  settlementSource String?
+  resolvedAt       DateTime?
+  outcome          Boolean?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  forecasts       Forecast[]
+  settlementVotes SettlementVote[]
+
+  @@index([status])
+  @@index([resolutionDate])
+  @@index([category])
+}
+
+model Forecast {
+  id           String     @id @default(cuid())
+  predictionId String
+  prediction   Prediction @relation(fields: [predictionId], references: [id])
+  userId       String
+  user         User       @relation(fields: [userId], references: [id])
+  confidence   Float
+  reasoning    String?
+  brierScore   Float?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([predictionId, userId])
+  @@index([userId])
+}
+
+model TempCheck {
+  id          String          @id @default(cuid())
+  question    String
+  description String?
+  category    String          @default("general")
+  authorId    String
+  author      User            @relation(fields: [authorId], references: [id])
+  expiresAt   DateTime
+  createdAt   DateTime        @default(now())
+
+  votes TempCheckVote[]
+}
+
+model TempCheckVote {
+  id          String    @id @default(cuid())
+  tempCheckId String
+  tempCheck   TempCheck @relation(fields: [tempCheckId], references: [id])
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  sentiment   Int
+  createdAt   DateTime  @default(now())
+
+  @@unique([tempCheckId, userId])
+}
+
+model SettlementVote {
+  id           String     @id @default(cuid())
+  predictionId String
+  prediction   Prediction @relation(fields: [predictionId], references: [id])
+  userId       String
+  user         User       @relation(fields: [userId], references: [id])
+  vote         Boolean
+  evidence     String?
+  createdAt    DateTime   @default(now())
+
+  @@unique([predictionId, userId])
+}

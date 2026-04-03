@@ -1,65 +1,232 @@
-import Image from "next/image";
+export const dynamic = "force-dynamic";
 
-export default function Home() {
+import Link from "next/link";
+import { prisma } from "@/lib/db";
+import PredictionCard from "@/components/PredictionCard";
+import TempCheckCard from "@/components/TempCheckCard";
+
+export default async function Home() {
+  const [recentPredictions, recentTempChecks, topUsers] = await Promise.all([
+    prisma.prediction.findMany({
+      where: { status: "open" },
+      include: {
+        author: {
+          select: { id: true, username: true, displayName: true, oracleScore: true },
+        },
+        _count: { select: { forecasts: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 6,
+    }),
+    prisma.tempCheck.findMany({
+      include: {
+        author: {
+          select: { id: true, username: true, displayName: true, oracleScore: true },
+        },
+        votes: { select: { sentiment: true } },
+        _count: { select: { votes: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 4,
+    }),
+    prisma.user.findMany({
+      where: { settledCount: { gte: 1 } },
+      select: {
+        id: true,
+        username: true,
+        oracleScore: true,
+        settledCount: true,
+        humanityVerified: true,
+      },
+      orderBy: { oracleScore: "desc" },
+      take: 5,
+    }),
+  ]);
+
+  const enrichedTempChecks = recentTempChecks.map((tc) => {
+    const avgSentiment =
+      tc.votes.length > 0
+        ? tc.votes.reduce((sum, v) => sum + v.sentiment, 0) / tc.votes.length
+        : null;
+    const { votes: _votes, ...rest } = tc;
+    return { ...rest, avgSentiment };
+  });
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
+    <div className="mx-auto max-w-6xl px-4 py-10">
+      {/* Hero */}
+      <div className="mb-12 text-center">
+        <h1 className="mb-4 text-5xl font-bold tracking-tight text-zinc-900 dark:text-white">
+          The Wisdom of Crowds,{" "}
+          <span className="text-indigo-600 dark:text-indigo-400">Quantified</span>
+        </h1>
+        <p className="mx-auto max-w-2xl text-lg text-zinc-600 dark:text-zinc-400">
+          Make predictions, build your Oracle Score, and prove you can see the future.
+          Every forecast is a permanent receipt of your accuracy.
+        </p>
+        <div className="mt-6 flex items-center justify-center gap-4">
           <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            href="/predictions/new"
+            className="rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white hover:bg-indigo-700"
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
+            Make a Prediction
           </a>
           <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            href="/temp-checks/new"
+            className="rounded-lg border border-zinc-300 px-5 py-2.5 font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
           >
-            Documentation
+            Start a Temp Check
           </a>
         </div>
-      </main>
+      </div>
+
+      <div className="grid gap-10 lg:grid-cols-3">
+        {/* Predictions */}
+        <div className="lg:col-span-2">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-xl font-bold text-zinc-900 dark:text-white">
+              Open Predictions
+            </h2>
+            <a
+              href="/predictions"
+              className="text-sm font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
+            >
+              View All
+            </a>
+          </div>
+          <div className="space-y-4">
+            {recentPredictions.length > 0 ? (
+              recentPredictions.map((p) => (
+                <PredictionCard
+                  key={p.id}
+                  prediction={{
+                    ...p,
+                    resolutionDate: p.resolutionDate.toISOString(),
+                    outcome: p.outcome,
+                  }}
+                />
+              ))
+            ) : (
+              <div className="rounded-xl border border-dashed border-zinc-300 p-10 text-center dark:border-zinc-700">
+                <p className="text-zinc-500">No predictions yet. Be the first to make one!</p>
+              </div>
+            )}
+          </div>
+
+          {/* Temp Checks */}
+          <div className="mb-4 mt-10 flex items-center justify-between">
+            <h2 className="text-xl font-bold text-zinc-900 dark:text-white">
+              Latest Temp Checks
+            </h2>
+            <a
+              href="/temp-checks"
+              className="text-sm font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
+            >
+              View All
+            </a>
+          </div>
+          <div className="space-y-4">
+            {enrichedTempChecks.length > 0 ? (
+              enrichedTempChecks.map((tc) => (
+                <TempCheckCard
+                  key={tc.id}
+                  tempCheck={{
+                    ...tc,
+                    expiresAt: tc.expiresAt.toISOString(),
+                  }}
+                />
+              ))
+            ) : (
+              <div className="rounded-xl border border-dashed border-zinc-300 p-10 text-center dark:border-zinc-700">
+                <p className="text-zinc-500">No temp checks yet. Start gauging the crowd!</p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Sidebar: Leaderboard */}
+        <div>
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-xl font-bold text-zinc-900 dark:text-white">
+              Top Oracles
+            </h2>
+            <a
+              href="/leaderboard"
+              className="text-sm font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
+            >
+              Full Board
+            </a>
+          </div>
+          <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+            {topUsers.length > 0 ? (
+              <div className="space-y-3">
+                {topUsers.map((u, i) => (
+                  <a
+                    key={u.id}
+                    href={`/profile/${u.id}`}
+                    className="flex items-center justify-between rounded-lg p-2 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300">
+                        {i + 1}
+                      </span>
+                      <div>
+                        <span className="font-medium text-zinc-900 dark:text-white">
+                          {u.username}
+                        </span>
+                        {u.humanityVerified && (
+                          <span className="ml-1 text-green-600" title="Humanity Verified">
+                            &#10003;
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-bold text-indigo-600 dark:text-indigo-400">
+                        {u.oracleScore}
+                      </div>
+                      <div className="text-xs text-zinc-500">
+                        {u.settledCount} settled
+                      </div>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="py-4 text-center text-sm text-zinc-500">
+                No ranked oracles yet. Start forecasting!
+              </p>
+            )}
+          </div>
+
+          {/* How It Works */}
+          <div className="mt-6 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+            <h3 className="mb-3 font-bold text-zinc-900 dark:text-white">How It Works</h3>
+            <ol className="space-y-2 text-sm text-zinc-600 dark:text-zinc-400">
+              <li className="flex gap-2">
+                <span className="font-bold text-indigo-600">1.</span>
+                Make predictions with a confidence level (0-100%)
+              </li>
+              <li className="flex gap-2">
+                <span className="font-bold text-indigo-600">2.</span>
+                Others forecast on your predictions too
+              </li>
+              <li className="flex gap-2">
+                <span className="font-bold text-indigo-600">3.</span>
+                After resolution, Brier Scores measure accuracy
+              </li>
+              <li className="flex gap-2">
+                <span className="font-bold text-indigo-600">4.</span>
+                Your Oracle IQ reflects your forecasting track record
+              </li>
+              <li className="flex gap-2">
+                <span className="font-bold text-indigo-600">5.</span>
+                Verify humanity to participate in settlement voting
+              </li>
+            </ol>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
